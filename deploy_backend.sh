@@ -23,6 +23,11 @@ sudo cp /home/felix/tippspiel/backend/tippspiel_backend.service /etc/systemd/sys
 # copy cron job file
 sudo cp /home/felix/tippspiel/backend/run_tippspiel_backend /etc/cron.d/
 
+# copy result-checking script
+sudo cp /home/felix/tippspiel/backend/notification_request.sh /etc/tippspiel/notification_request.sh
+sudo chown root:root /etc/tippspiel/notification_request.sh
+sudo chmod 755 /etc/tippspiel/notification_request.sh
+
 # reload systemd and cron
 sudo systemctl daemon-reload
 
