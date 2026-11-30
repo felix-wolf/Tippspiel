@@ -7,8 +7,14 @@ import { Game } from "../src/models/Game";
 import { User } from "../src/models/User";
 import { Discipline } from "../src/models/Discipline";
 
+const notificationSettings = vi.hoisted(() => ({
+  pushEnabled: true,
+  results: false,
+  reminder: false,
+}));
+
 vi.mock("../src/contexts/UserContext", () => ({ useCurrentUser: vi.fn() }));
-vi.mock("../src/useFetch", () => ({ default: () => ({ data: {}, refetch: vi.fn() }) }));
+vi.mock("../src/useFetch", () => ({ default: () => ({ data: notificationSettings, refetch: vi.fn() }) }));
 vi.mock("../src/models/NotificationHelper", () => ({ NotificationHelper: {} }));
 vi.mock("../src/components/domain/ColorUpdater", () => ({ ColorUpdater: () => null }));
 vi.mock("../src/components/design/Dialog", () => ({
@@ -16,6 +22,17 @@ vi.mock("../src/components/design/Dialog", () => ({
 }));
 
 describe("game settings permissions", () => {
+  it.each([true, false])("reflects loaded push notification status (%s) in the checkmark", (enabled) => {
+    notificationSettings.pushEnabled = enabled;
+    vi.mocked(useCurrentUser).mockReturnValue({ id: "owner" } as User);
+    const game = new Game("game", "Game", [], {} as Discipline);
+    const markup = renderToStaticMarkup(<SettingsModal
+      isOpen isCreator game={game} onClose={vi.fn()}
+      onGameDeleted={vi.fn()} onGameLeft={vi.fn()} onGameUpdated={vi.fn()}
+    />);
+    const pushButton = markup.match(/<button[^>]*>Push-Benachrichtigungen aktivieren.*?<\/button>/)?.[0];
+    expect(pushButton?.includes("lucide-check")).toBe(enabled);
+  });
   it.each([
     ["creator", true, false, true, true, false],
     ["admin outside game", false, true, false, true, false],

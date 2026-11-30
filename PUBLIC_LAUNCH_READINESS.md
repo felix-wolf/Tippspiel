@@ -241,11 +241,14 @@ Goal: public signups, predictable operations, and acceptable legal/security post
   - [backend/src/models/notification_helper.py](/Users/felixwolf/Documents/Developer/Python/tippspiel/backend/src/models/notification_helper.py)
 - Current state:
   - Device tokens are stored simply.
+  - Invalid or expired Firebase tokens are not yet managed or removed when delivery fails.
+  - Opening the settings modal checks saved device settings, browser permission, and the local push subscription. It does not check Firebase or retrieve and synchronize the current Firebase token, so the checkmark does not confirm delivery readiness.
   - Notification send failures are printed, not operationally handled.
 - Why this matters:
   - Public users expect notification settings to actually work and stale tokens to be cleaned up.
 - Needed steps:
   - Remove invalid tokens on known Firebase failures.
+  - Retrieve the current Firebase token after permission is granted and synchronize it with the backend; define when to refresh it so modal status reflects the current registration.
   - Add audit logs / metrics around deliveries.
   - Clarify platform support and UX for notification opt-in.
 

@@ -1,7 +1,7 @@
 import { DialogModal } from "../design/Dialog.tsx";
 import { Button } from "../design/Button.tsx";
 import { TextField } from "../design/TextField.tsx";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Game } from "../../models/Game.ts";
 import {
   NotificationHelper,
@@ -55,11 +55,20 @@ export function SettingsModal({
 
   const settingsFetchValues = useFetch<NotificationSettings>({
     key: "notificationSettings",
+    initialEnabled: false,
+    cache: { enabled: false },
     func: NotificationHelper.getSettings,
     args: [],
   });
 
   const { data: settings, refetch: refetchSettings } = settingsFetchValues;
+
+  useEffect(() => {
+    setNotificationRegisterSuccess(false);
+    if (isOpen) refetchSettings(true);
+    // useFetch returns a new refetch function on every render; refresh on opening or user changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, user?.id]);
 
   function close() {
     if (!submitting.current) _onClose();
@@ -178,6 +187,7 @@ export function SettingsModal({
               NotificationHelper.registerDevice()
                 .then(() => {
                   setNotificationRegisterSuccess(true);
+                  refetchSettings(true);
                 })
                 .catch((error) => {
                   console.log(error);
@@ -186,7 +196,7 @@ export function SettingsModal({
                   setTimeout(() => setPushShaking(false), 300);
                 });
             }} className="flex flex-row justify-center items-center gap-2 w-full rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-sm font-semibold text-center shadow-md hover:from-sky-400 hover:to-blue-500 transition">
-              Push-Benachrichtigungen aktivieren {notificationRegisterSuccess && (<Check className="" />)}
+              Push-Benachrichtigungen aktivieren {(notificationRegisterSuccess || (!settingsFetchValues.loading && !settingsFetchValues.error && settings?.pushEnabled)) && (<Check className="" />)}
             </button>
           </Shakable>
           <Shakable shaking={testPushShaking}>

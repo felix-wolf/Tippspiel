@@ -6,6 +6,7 @@ type settingCategory = "results" | "reminder";
 export type NotificationSettings = {
   reminder: boolean;
   results: boolean;
+  pushEnabled: boolean;
 };
 
 export class NotificationHelper {
@@ -61,16 +62,29 @@ export class NotificationHelper {
     });
   }
 
-  public static getSettings(): Promise<NotificationSettings> {
-    return NetworkHelper.fetchAll(
-      `/api/notification/settings?platform=${navigator.userAgent}`,
-      (setting): NotificationSettings => {
+  public static async getSettings(): Promise<NotificationSettings> {
+    const settings = await NetworkHelper.fetchAll(
+      `/api/notification/settings?platform=${encodeURIComponent(navigator.userAgent)}`,
+      (setting) => {
         return {
           reminder: !!setting.reminder_notification,
           results: !!setting.results_notification,
         };
       },
     );
+    let pushEnabled = false;
+    if (typeof Notification !== "undefined"
+      && Notification.permission === "granted"
+      && "serviceWorker" in navigator) {
+      try {
+        // Firebase's default worker uses this scope rather than the page's scope.
+        const registration = await navigator.serviceWorker.getRegistration("/firebase-cloud-messaging-push-scope");
+        pushEnabled = !!(await registration?.pushManager?.getSubscription());
+      } catch {
+        // An unavailable subscription must not hide the saved notification preferences.
+      }
+    }
+    return { ...settings, pushEnabled };
   }
 
   public static sendTestNotification(): Promise<void> {
