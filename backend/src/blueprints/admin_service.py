@@ -81,7 +81,7 @@ def list_shared_event_diagnostics():
         FROM VIEW_{db_manager.TABLE_EVENTS} e
         INNER JOIN {db_manager.TABLE_GAMES} g ON g.id = e.game_id
         WHERE g.visible = 1
-        ORDER BY e.datetime DESC, g.name ASC
+        ORDER BY e.datetime ASC, g.name ASC
         """
     )
     diagnostics_by_shared_id = {}
