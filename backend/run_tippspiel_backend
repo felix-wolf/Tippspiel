@@ -1,1 +1,1 @@
-*/5 * * * * felix /etc/tippspiel/check-results.sh
+*/5 * * * * felix /etc/tippspiel/notification_request.sh
