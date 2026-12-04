@@ -85,14 +85,16 @@ Goal: public signups, predictable operations, and acceptable legal/security post
   - [backend/src/database/db_manager.py](/Users/felixwolf/Documents/Developer/Python/tippspiel/backend/src/database/db_manager.py)
 - Current state:
   - SQLite is still the production data store.
-  - No backup or restore workflow is represented in the repo.
+  - The automated deployment script now creates a local SQLite snapshot before
+    migrations; supervised recovery guidance is in `DEPLOYMENT.md`.
+  - Scheduled off-host backups and a verified restore drill remain outstanding.
 - Why this blocks public use:
   - For family use, manual recovery may be acceptable.
   - For outside users, silent data loss is not acceptable.
 - Needed steps:
-  - Define automated DB backup cadence.
+  - Define automated off-host DB backup cadence and retention.
   - Test restore into a fresh environment.
-  - Document recovery steps.
+  - Validate and refine the documented recovery steps during a restore drill.
 
 ### 5. Add basic observability
 - Relevant files:
@@ -158,12 +160,13 @@ Goal: public signups, predictable operations, and acceptable legal/security post
   - [deploy_backend.sh](/Users/felixwolf/Documents/Developer/Python/tippspiel/deploy_backend.sh)
 - Current state:
   - Explicit migrations now exist and app startup no longer mutates schema.
-  - Production still needs a stronger operator workflow around backups, rollback, and validation.
+  - The automated deploy path now includes pre-migration SQLite snapshots and
+    health checks; production setup and recovery still require validation.
 - Why this matters:
   - Public deployments need predictable, auditable schema changes.
 - Needed steps:
-  - Add pre-migration backup steps for production.
-  - Add rollback-safe deployment procedure.
+  - Verify pre-migration snapshots in production and test their restore procedure.
+  - Validate schema-compatible rollback or supervised restore for each migration.
   - Document the operator workflow for `status`, `up`, and failure recovery.
 
 ### 9. Improve deployment and release process
@@ -171,14 +174,26 @@ Goal: public signups, predictable operations, and acceptable legal/security post
   - [deploy_backend.sh](/Users/felixwolf/Documents/Developer/Python/tippspiel/deploy_backend.sh)
   - [deploy_frontend_remotely.sh](/Users/felixwolf/Documents/Developer/Python/tippspiel/deploy_frontend_remotely.sh)
 - Current state:
-  - Deployment is shell-script based and assumes one operator-managed environment.
-  - It depends on manual `git pull`, local state, and remote copying.
+  - A GitHub Actions workflow now tests pull requests and deploys tested `main`
+    commits through SSH with production environment secrets and host-key pinning.
+  - Server deployment includes environment checks, a SQLite snapshot before
+    migration, and a local backend health check before publishing the frontend.
+  - Production frontend builds run on GitHub with environment settings and are
+    copied to the server as finished assets; no server-side Node.js build is needed.
+  - Frontend releases publish through a `current` symlink in an account-owned
+    directory. Routine deployment needs sudo only for backend stop/start;
+    systemd and cron configuration are administrator-managed.
+  - Setup and supervised recovery are documented in `DEPLOYMENT.md`; environment
+    secrets, server permissions, and the first real deployment still need validation.
 - Why this matters:
-  - That is acceptable for a family app, but fragile for a public product.
+  - Public deployment needs predictable releases and tested recovery.
 - Needed steps:
-  - Define one reproducible release pipeline.
-  - Add environment validation before deploy.
-  - Add rollback procedure.
+  - Configure and validate the workflow against production, including SSH access
+    runner-side production frontend settings, the frontend `current` document
+    root, and the two service-control sudo rules.
+  - Validate recovery with a restore drill; backend rollout is still in-place
+    and does not provide automatic schema-safe rollback.
+  - Define retention for deployment logs, local database snapshots, and old assets.
   - Add staging environment or staging deploy flow.
 
 ### 10. Add user-visible error handling and supportability
@@ -243,6 +258,7 @@ Goal: public signups, predictable operations, and acceptable legal/security post
   - [backend/src/models/notification_helper.py](/Users/felixwolf/Documents/Developer/Python/tippspiel/backend/src/models/notification_helper.py)
 - Current state:
   - Device tokens are stored simply.
+  - Scheduled result checks now consult persisted results and skip races already imported, preventing repeated result pushes on subsequent cron runs. Concurrent delivery deduplication is still not implemented.
   - Invalid or expired Firebase tokens are not yet managed or removed when delivery fails.
   - Opening the settings modal checks saved device settings, browser permission, and the local push subscription. It does not check Firebase or retrieve and synchronize the current Firebase token, so the checkmark does not confirm delivery readiness.
   - Notification send failures are printed, not operationally handled.
