@@ -67,6 +67,16 @@ export type StartListResponse = {
   entries: StartListEntry[];
 };
 
+export type BettingPreparation = {
+  choices: { id: string; name: string }[];
+  start_list: {
+    status: "available" | "unavailable" | "unsupported";
+    participant_ids: string[];
+    entries: StartListEntry[];
+    message: string | null;
+  };
+};
+
 export class Event {
   private readonly _id: string;
   private readonly _name: string;
@@ -393,6 +403,14 @@ export class Event {
         startList: (json["start_list"] ?? []) as string[],
         entries: (json["entries"] ?? []) as StartListEntry[],
       }),
+    );
+  }
+
+  public static prepareBetting(eventId: string): Promise<BettingPreparation> {
+    return NetworkHelper.post(
+      "/api/event/prepare_betting",
+      (json: BettingPreparation) => json,
+      { event_id: eventId },
     );
   }
 

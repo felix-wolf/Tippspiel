@@ -120,10 +120,10 @@ def start():
     migrate_to_latest(current_app.config["DB_PATH"])
 
 
-def start_transaction():
+def start_transaction(immediate=False):
     """Starts a transaction and returns the connection object."""
     conn = open_connection()
-    conn.execute("BEGIN")
+    conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
     return conn
 
 
@@ -148,11 +148,12 @@ def rollback_transaction(conn):
         raise
 
 
-def query(sql, params=None):
+def query(sql, params=None, conn=None):
     """Executes a query and returns all results as a list of dictionaries."""
-    conn = None
+    owns_connection = conn is None
     try:
-        conn = open_connection()
+        if owns_connection:
+            conn = open_connection()
         cur = conn.cursor()
         if params is None:
             cur.execute(sql)
@@ -164,15 +165,16 @@ def query(sql, params=None):
         _log_database_error("Database query failed.", exc, sql=sql, params=params)
         raise
     finally:
-        if conn is not None:
+        if owns_connection and conn is not None:
             conn.close()
 
 
-def query_one(sql, params=None):
+def query_one(sql, params=None, conn=None):
     """Executes a query and returns the first result as a dictionary."""
-    conn = None
+    owns_connection = conn is None
     try:
-        conn = open_connection()
+        if owns_connection:
+            conn = open_connection()
         cur = conn.cursor()
         if params is None:
             cur.execute(sql)
@@ -188,7 +190,7 @@ def query_one(sql, params=None):
         _log_database_error("Database query failed.", exc, sql=sql, params=params)
         raise
     finally:
-        if conn is not None:
+        if owns_connection and conn is not None:
             conn.close()
 
 
@@ -211,26 +213,27 @@ def column_exists(table_name, column_name):
             conn.close()
 
 
-def execute(sql, params=None, commit=True):
-    """Executes a statement (INSERT, UPDATE, DELETE)."""
-    conn = None
+def execute(sql, params=None, commit=True, conn=None):
+    """Execute a statement; a supplied connection's transaction belongs to its caller."""
+    owns_connection = conn is None
     try:
-        conn = open_connection()
+        if owns_connection:
+            conn = open_connection()
         cursor = conn.cursor()
         if params is None:
             cursor.execute(sql)
         else:
             cursor.execute(sql, params)
-        if commit:
+        if commit and owns_connection:
             conn.commit()
         return True
     except Exception as exc:
-        if conn is not None:
+        if owns_connection and conn is not None:
             conn.rollback()
         _log_database_error("Database statement execution failed.", exc, sql=sql, params=params)
         raise
     finally:
-        if conn is not None:
+        if owns_connection and conn is not None:
             conn.close()
 
 

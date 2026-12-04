@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bet, Prediction } from "../../models/Bet";
+import { useEffect, useState } from "react";
+import { Prediction } from "../../models/Bet";
 import { BetInput, BetInputItem } from "../design/BetInput";
 import { Button } from "../design/Button";
-import { Event, StartListEntry } from "../../models/Event";
-import { EventType } from "../../models/EventType";
-import { Country } from "../../models/Country";
-import { Athlete } from "../../models/Athlete";
+import { Event } from "../../models/Event";
 import { User } from "../../models/User";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { useBettingPreparation } from "./useBettingPreparation";
 
 type BetPlacerProps = {
   onSave: (selectedItems: Prediction[]) => void;
@@ -25,183 +23,101 @@ export function BetPlacer({
   saveEnabled = true,
   enteringResults,
 }: BetPlacerProps) {
-  const [placedPredictions, setPlacedPredictions] = useState<BetInputItem[]>(
-    [],
-  );
-  const [completed, setCompleted] = useState(false);
-  const [items, setItems] = useState<BetInputItem[]>([]);
-  const [startList, setStartList] = useState<string[] | undefined>(undefined);
-  const [startListEntries, setStartListEntries] = useState<StartListEntry[]>([]);
-  const [invalidPredictions, setInvalidPredictions] = useState<number[]>([]);
-  const [userBet, setUserBet] = useState<Bet | undefined>(undefined);
+  const preparation = useBettingPreparation(event.id);
+  const [draft, setDraft] = useState<{
+    key: string;
+    predictions: BetInputItem[];
+  }>();
   const [startListCollapsed, setStartListCollapsed] = useState(true);
-  let selectionsNeeded = 10;
-  if (tryLoadExistingBet || event) {
-    if (event.allowPartialPoints && enteringResults) {
-      selectionsNeeded = event.numBets * 2;
-    } else {
-      selectionsNeeded = event.numBets;
-    }
-  }
-  // we enrich the start list with the item name for better display in the start list overview
-  const enrichedStartList = useMemo(() => {
-    if (!startList || startList.length === 0) return [];
-    return startList.map((item) => items.find((i) => i.id === item) ?? { id: item, name: item });
-  }, [startList, items]);
-  const displayStartListEntries = useMemo(() => {
-    if (startListEntries.length > 0) {
-      return startListEntries;
-    }
-    return enrichedStartList.map((item) => ({
-      id: item.id ?? item.name,
-      name: item.name,
-      members: [],
-    }));
-  }, [enrichedStartList, startListEntries]);
-
-  // if a start list is available, we filter the items to those in the start list, otherwise we show all items
-  const filteredItems = useMemo(() => {
-    if (!startList || startList.length === 0) return items;
-    return items.filter((item) => startList.includes(item.id ?? ""));
-  }, [items, startList]);
-  const startListEntityLabel = event.type.betting_on === "countries" ? "Länder" : "Athleten";
-
-  useEffect(() => {
-    Event.fetchStartList(event.id)
-      .then((response) => {
-        setStartList(response.startList);
-        setStartListEntries(response.entries);
-      })
-      .catch(() => {
-        setStartList(undefined);
-        setStartListEntries([]);
-      });
-  }, [event.id]);
+  const selectionsNeeded =
+    event.numBets * (event.allowPartialPoints && enteringResults ? 2 : 1);
+  const selectionKey = `${event.id}:${
+    user?.id ?? ""
+  }:${tryLoadExistingBet}:${enteringResults}:${selectionsNeeded}`;
+  const userBet = tryLoadExistingBet
+    ? event.bets?.find((bet) => bet.user_id === user?.id)
+    : undefined;
+  const items = preparation.data?.choices ?? [];
+  const startList = preparation.data?.start_list;
+  const starterIds =
+    startList?.status === "available" ? startList.participant_ids : undefined;
+  const displayStartListEntries = startList?.entries.length
+    ? startList.entries
+    : items.map((item) => ({
+        ...item,
+        members: [],
+      }));
+  const initialPredictions = Array.from(
+    { length: selectionsNeeded },
+    (_, index) => {
+      const prediction = userBet?.predictions.find(
+        (prediction) => prediction.predicted_place === index + 1,
+      );
+      if (!prediction) return { id: undefined, name: "" };
+      return (
+        items.find((item) => item.id === prediction.object_id) ?? {
+          id: prediction.object_id,
+          name: prediction.object_name ?? prediction.object_id,
+        }
+      );
+    },
+  );
+  const placedPredictions =
+    draft?.key === selectionKey ? draft.predictions : initialPredictions;
+  const invalidPredictions = placedPredictions.flatMap((pick, index) =>
+    pick.id && starterIds && !starterIds.includes(pick.id) ? [index + 1] : [],
+  );
+  const allSelected = placedPredictions.every((pick) => pick.id);
+  const unchanged =
+    !!userBet &&
+    placedPredictions.every(
+      (pick, index) =>
+        pick.id ===
+        userBet.predictions.find(
+          (prediction) => prediction.predicted_place === index + 1,
+        )?.object_id,
+    );
+  const completed =
+    !!preparation.data &&
+    allSelected &&
+    !unchanged &&
+    invalidPredictions.length === 0;
+  const startListEntityLabel =
+    event.type.betting_on === "countries" ? "Länder" : "Athleten";
 
   useEffect(() => {
     setStartListCollapsed(true);
-  }, [event.id, event.type.betting_on]);
+    setDraft(undefined);
+  }, [selectionKey]);
 
-  useEffect(() => {
-    loadData(event.type)
-      .then((items) => {
-        setItems(items);
-        const betOfUser =
-          event?.bets?.find((bet) => bet.user_id == user?.id) ?? undefined;
-        setUserBet(betOfUser);
-        loadPredictions(userBet, items);
-      })
-      .catch((error) => console.log(error));
-  }, [event, userBet, user]);
-
-  function loadData(eventType: EventType): Promise<BetInputItem[]> {
-    return new Promise((resolve, reject) => {
-      switch (eventType.betting_on) {
-        case "countries":
-          Country.fetchAll()
-            .then((countries) => {
-              resolve(countries.map((country) => country.toBetInputItem()));
-            })
-            .catch((error) => {
-              reject(error);
-            });
-          break;
-        case "athletes": {
-          const desiredType = eventType.name == "men" ? "m" : "f";
-          Athlete.fetchAll()
-            .then((athletes) => {
-              const a = athletes.filter(
-                (athlete) =>
-                  athlete.gender == desiredType &&
-                  athlete.discipline == event.type.discipline_id,
-              );
-              resolve(a.map((athlete) => athlete.toBetInputItem()));
-            })
-            .catch((error) => {
-              reject(error);
-            });
-        }
-      }
+  function onSelectItem(item: BetInputItem, place: number) {
+    const predictions = placedPredictions.map((pick, index) => {
+      if (index === place - 1) return item;
+      return item.id && pick.id === item.id
+        ? { id: undefined, name: "" }
+        : pick;
     });
+    setDraft({ key: selectionKey, predictions });
   }
 
-  function loadPredictions(userBet: Bet | undefined, items: BetInputItem[]) {
-    if (
-      tryLoadExistingBet &&
-      userBet &&
-      userBet.predictions.length == event.numBets
-    ) {
-      const selected = items.filter((item) => {
-        return (
-          userBet.predictions.map((p) => p.object_id).indexOf(item.id ?? "") !=
-          -1
-        );
-      });
-      selected.sort(
-        (a, b) =>
-          userBet.predictions.map((p) => p.object_id).indexOf(a.id ?? "") -
-          userBet.predictions.map((p) => p.object_id).indexOf(b.id ?? ""),
-      );
-      setPlacedPredictions(selected);
-      calcCompleted(selected);
-    } else {
-      const new_bets = new Array(selectionsNeeded)
-        .fill(0)
-        .map((_): BetInputItem => {
-          return { id: undefined, name: "" };
-        });
-      setPlacedPredictions(new_bets);
-    }
+  function onSave() {
+    if (!completed || !saveEnabled) return;
+    _onSave(
+      placedPredictions.map(
+        (pick, index) =>
+          new Prediction(
+            undefined,
+            userBet?.id,
+            index + 1,
+            pick.id!,
+            pick.name,
+            undefined,
+            undefined,
+            undefined,
+          ),
+      ),
+    );
   }
-
-  function calcCompleted(bets: BetInputItem[]) {
-    const allSelected = bets.filter((bet) => bet.id).length == selectionsNeeded;
-    const equal = bets
-      .map((bet, index) => bet.id == userBet?.predictions[index].object_id)
-      .every((eq) => eq);
-
-    const invalid: number[] = [];
-    if (startList && startList.length > 0) {
-      bets.forEach((bet, index) => {
-        if (bet.id && !startList.includes(bet.id)) {
-          invalid.push(index + 1);
-        }
-      });
-    }
-    setInvalidPredictions(invalid);
-
-    setCompleted(allSelected && !equal && invalid.length === 0);
-  }
-
-  const onSelectItem = useCallback(
-    (item: BetInputItem, place: number) => {
-      // if the selected item is elsewhere selected, we deselected at the other place
-      const bets = [...placedPredictions];
-      bets.forEach((bet, index, array) => {
-        if (bet.id == item.id) array[index] = { id: "", name: "" };
-      });
-      bets[place - 1] = item;
-      setPlacedPredictions(bets);
-      calcCompleted(bets);
-    },
-    [placedPredictions, startList, userBet, selectionsNeeded],
-  );
-
-  const onSave = useCallback(() => {
-    const predictions = placedPredictions.map((bet_item, index) => {
-      return new Prediction(
-        undefined,
-        userBet?.id,
-        index + 1,
-        bet_item.id!,
-        bet_item.name,
-        undefined,
-        undefined,
-        undefined,
-      );
-    });
-    _onSave(predictions);
-  }, [placedPredictions, userBet]);
 
   return (
     <form
@@ -210,11 +126,25 @@ export function BetPlacer({
         event.preventDefault();
       }}
     >
+      {preparation.loading && <p role="status">Auswahl wird geladen …</p>}
+      {preparation.error && (
+        <div role="alert">
+          <p>{preparation.error}</p>
+          <Button title="Erneut versuchen" onClick={preparation.retry} />
+        </div>
+      )}
+      {startList && startList.status !== "available" && (
+        <p role="status" className="text-sm text-slate-700">
+          {startList.message} Du kannst aus den bekannten {startListEntityLabel}{" "}
+          wählen.
+        </p>
+      )}
       <div className="space-y-1">
         <p className="text-sm text-slate-700">
-          Wähle deine Top-{placedPredictions.length} für dieses Rennen. Je genauer dein Tipp, desto mehr Punkte bekommst du.
+          Wähle deine Top-{placedPredictions.length} für dieses Rennen. Je
+          genauer dein Tipp, desto mehr Punkte bekommst du.
         </p>
-        {startList && startList.length > 0 && (
+        {starterIds && (
           <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50/50 p-2">
             <button
               type="button"
@@ -227,13 +157,15 @@ export function BetPlacer({
                 <ChevronDown size={14} className="text-sky-500" />
               )}
               <span>
-                ✓ Startliste geladen ({filteredItems.length} {startListEntityLabel})
+                ✓ Startliste geladen ({items.length} {startListEntityLabel})
                 {startListCollapsed && "- zum Ausklappen klicken"}
               </span>
             </button>
             {!startListCollapsed && (
               <div className="mt-2 max-h-40 overflow-y-auto rounded bg-white/60 p-2 text-xs text-slate-600">
-                <p className="mb-2 font-medium text-slate-700">Alle startenden {startListEntityLabel}</p>
+                <p className="mb-2 font-medium text-slate-700">
+                  Alle startenden {startListEntityLabel}
+                </p>
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1">
                   {displayStartListEntries.map((item, index) => (
                     <div
@@ -247,7 +179,9 @@ export function BetPlacer({
                         <span className="mt-0.5 block text-[11px] text-slate-600">
                           {item.members
                             .map((member) =>
-                              member.leg ? `${member.leg}. ${member.name}` : member.name,
+                              member.leg
+                                ? `${member.leg}. ${member.name}`
+                                : member.name,
                             )
                             .join(" | ")}
                         </span>
@@ -261,31 +195,22 @@ export function BetPlacer({
         )}
         {invalidPredictions.length > 0 && (
           <p className="text-xs text-red-600 font-semibold">
-            ⚠ Position {invalidPredictions.join(", ")} steht nicht auf der Startliste.
+            ⚠ Position {invalidPredictions.join(", ")} steht nicht auf der
+            Startliste.
           </p>
         )}
       </div>
 
-      {placedPredictions?.map((item, index) => (
-        <BetInput
-          key={`${index} ${item.id} ${item.name}`}
-          place={index + 1}
-          items={filteredItems}
-          totalNumOfInputs={selectionsNeeded}
-          prev_selected={item}
-          onSelect={onSelectItem}
-          onClear={() => setCompleted(false)}
-        />
-      ))}
-      {placedPredictions.length == 0 &&
-        Array.from({ length: selectionsNeeded }).map((_, index) => (
+      {preparation.data &&
+        placedPredictions.map((item, index) => (
           <BetInput
-            key={index}
+            key={`${index} ${item.id} ${item.name}`}
             place={index + 1}
-            items={filteredItems}
+            items={items}
             totalNumOfInputs={selectionsNeeded}
+            prev_selected={item}
             onSelect={onSelectItem}
-            onClear={() => setCompleted(false)}
+            onClear={() => onSelectItem({ id: undefined, name: "" }, index + 1)}
           />
         ))}
 

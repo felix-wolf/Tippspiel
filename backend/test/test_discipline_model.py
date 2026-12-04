@@ -214,11 +214,11 @@ def test_biathlon_country_start_list_includes_relay_members_in_leg_order(app, ba
         )
 
         services = get_discipline_services(discipline.id)
-        start_list, entries, error = services.result_processor.get_start_list(discipline, event)
+        start_list = services.participant_service.get_start_list(event)
 
-        assert error is None
-        assert start_list == ["ITA"]
-        assert entries == [
+        assert start_list.status == "available"
+        assert start_list.participant_ids == ["ITA"]
+        assert start_list.entries == [
             {
                 "id": "ITA",
                 "name": "Italy",
@@ -259,11 +259,11 @@ def test_process_athletes_reloads_existing_row_after_ignored_save(app, base_data
         original_get_by_ibu_id = Athlete.get_by_ibu_id
         call_counts = {"get_by_ibu_id": 0}
 
-        def flaky_get_by_ibu_id(ibu_id):
+        def flaky_get_by_ibu_id(ibu_id, conn=None):
             call_counts["get_by_ibu_id"] += 1
             if call_counts["get_by_ibu_id"] <= 2:
                 return None
-            return original_get_by_ibu_id(ibu_id)
+            return original_get_by_ibu_id(ibu_id, conn=conn)
 
         monkeypatch.setattr(Athlete, "get_by_ibu_id", staticmethod(flaky_get_by_ibu_id))
 
