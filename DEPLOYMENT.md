@@ -107,7 +107,10 @@ The local health check does not verify public DNS, TLS, or the reverse proxy.
 
 ## Logs and recovery
 
-Actions reports success or a generic failure without printing connection details.
+Actions reports success or a fixed failure category without printing connection
+details. Categories distinguish SSH key loading, authentication, host verification,
+connectivity, checkout preparation, repository updates, and deployment-script
+failures. Only predefined stage names are accepted; raw error text stays private.
 SSH authentication/connection failures may produce no server log; inspect your
 local SSH connection and host-key configuration privately.
 

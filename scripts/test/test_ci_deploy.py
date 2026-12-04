@@ -1,6 +1,7 @@
 """Exercise the SSH boundary without accessing a server or real secrets."""
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -10,13 +11,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / "ci_deploy.sh"
 
 
 class DeploymentBoundaryTests(unittest.TestCase):
-    def run_deploy(self, *, ssh_exit=0, **overrides):
+    def run_deploy(self, *, ssh_exit=0, ssh_output=None, **overrides):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             ssh = root / "ssh"
             ssh.write_text(
                 '#!/bin/bash\n'
-                'echo "connection failed for private-host.example with private-key" >&2\n'
+                'printf "%s\\n" ' + shlex.quote(ssh_output or
+                    'connection failed for private-host.example with private-key') + ' >&2\n'
                 'cat > "$RUNNER_TEMP/remote-script"\n'
                 f'exit {ssh_exit}\n'
             )
@@ -70,3 +72,47 @@ class DeploymentBoundaryTests(unittest.TestCase):
         self.assertFalse(called)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SSH_PRIVATE_KEY", result.stderr)
+
+    def test_authentication_failure_has_a_safe_diagnostic(self):
+        result, _ = self.run_deploy(
+            ssh_exit=255,
+            ssh_output="deployer@private-host.example: Permission denied (publickey).",
+        )
+        self.assertIn("SSH authentication failed", result.stderr)
+
+    def test_host_key_failure_has_a_safe_diagnostic(self):
+        result, _ = self.run_deploy(
+            ssh_exit=255,
+            ssh_output="Host key verification failed for private-host.example",
+        )
+        self.assertIn("SSH host verification failed", result.stderr)
+
+    def test_remote_stage_is_reported_without_forwarding_other_output(self):
+        result, _ = self.run_deploy(
+            ssh_exit=1,
+            ssh_output="TIPPSPIEL_DEPLOY_STAGE=checkout\nprivate-host.example private-key",
+        )
+        self.assertIn("Server checkout preparation failed", result.stderr)
+
+    def test_unknown_stage_cannot_forward_secrets(self):
+        result, _ = self.run_deploy(
+            ssh_exit=1,
+            ssh_output="TIPPSPIEL_DEPLOY_STAGE=private-host.example private-key",
+        )
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_other_failure_categories_stay_private(self):
+        cases = [
+            ('Load key "private-key": error in libcrypto',
+             "SSH private key could not be loaded"),
+            ('ssh: connect to host private-host.example port 22: Connection timed out',
+             "SSH connection could not be established"),
+            ('TIPPSPIEL_DEPLOY_STAGE=checkout\nTIPPSPIEL_DEPLOY_STAGE=repository',
+             "Server repository update failed"),
+            ('TIPPSPIEL_DEPLOY_STAGE=repository\nTIPPSPIEL_DEPLOY_STAGE=deployment',
+             "Server deployment script failed"),
+        ]
+        for output, expected in cases:
+            with self.subTest(expected=expected):
+                result, _ = self.run_deploy(ssh_exit=1, ssh_output=output)
+                self.assertIn(expected, result.stderr)

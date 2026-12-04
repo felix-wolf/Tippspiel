@@ -49,12 +49,15 @@ if ssh -F "$private_dir/config" production \
   > "$private_dir/output" 2>&1 <<'REMOTE'
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
+exec 3>&1
+printf '%s\n' TIPPSPIEL_DEPLOY_STAGE=checkout >&3
 cd "$1"
 exec 9>.git/production-deploy.lock
 flock -n 9
 umask 077
 mkdir -p .git/deployment-logs
 exec >>".git/deployment-logs/$2.log" 2>&1
+printf '%s\n' TIPPSPIEL_DEPLOY_STAGE=repository >&3
 if [[ -n "$(git status --porcelain)" ]]; then
   echo 'Refusing to overwrite server checkout changes.'
   exit 1
@@ -66,11 +69,43 @@ if [[ "$(git rev-parse FETCH_HEAD)" != "$2" ]]; then
 fi
 git rev-parse HEAD > .git/previous-production-commit
 git checkout --detach "$2"
+printf '%s\n' TIPPSPIEL_DEPLOY_STAGE=deployment >&3
+exec 3>&-
 exec bash scripts/deploy_production.sh
 REMOTE
 then
   echo 'Production deployment completed.'
 else
+  # Report only fixed messages. Never echo captured lines, even for an unknown
+  # stage or error: those can contain addresses, paths, or credentials.
+  stage=''
+  while IFS= read -r line; do
+    case "$line" in
+      TIPPSPIEL_DEPLOY_STAGE=checkout) stage=checkout ;;
+      TIPPSPIEL_DEPLOY_STAGE=repository) stage=repository ;;
+      TIPPSPIEL_DEPLOY_STAGE=deployment) stage=deployment ;;
+    esac
+  done < "$private_dir/output"
+  case "$stage" in
+    checkout)
+      echo 'Server checkout preparation failed. Check DEPLOY_REPO_PATH, permissions, flock, and concurrent deployments.' >&2 ;;
+    repository)
+      echo 'Server repository update failed. Inspect the deployment log for checkout changes, origin access, or an outdated workflow commit.' >&2 ;;
+    deployment)
+      echo 'Server deployment script failed. Inspect the server deployment log for its last error.' >&2 ;;
+    '')
+      if grep -Eq 'Load key .*:|error in libcrypto|invalid format' "$private_dir/output"; then
+        echo 'SSH private key could not be loaded. Check SSH_PRIVATE_KEY contains the complete unencrypted private key.' >&2
+      elif grep -Eq 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .* host key is known|no matching host key type found' "$private_dir/output"; then
+        echo 'SSH host verification failed. Check the verified SSH_KNOWN_HOSTS entry matches SSH_HOST and SSH_PORT.' >&2
+      elif grep -Eq 'Permission denied \(|Too many authentication failures' "$private_dir/output"; then
+        echo 'SSH authentication failed. Check SSH_USER and install the matching public key in that account’s authorized_keys.' >&2
+      elif grep -Eq 'Connection timed out|Connection refused|No route to host|Network is unreachable|Could not resolve hostname' "$private_dir/output"; then
+        echo 'SSH connection could not be established. Check SSH_HOST, SSH_PORT, firewall rules, and server availability.' >&2
+      else
+        echo 'SSH session failed before reporting a deployment stage. Check the SSH connection privately.' >&2
+      fi ;;
+  esac
   echo 'Production deployment failed. Connection details withheld; inspect the server deployment log.' >&2
   exit 1
 fi
