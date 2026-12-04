@@ -187,6 +187,11 @@ GitHub Actions tests pull requests and deploys successful pushes to `main` over
 SSH. Connection details live in the `production` environment's secrets; backend
 credentials stay on the server. See [DEPLOYMENT.md](DEPLOYMENT.md) for the required
 one-time setup, privacy controls, and recovery procedure.
+The production frontend builds on the GitHub runner using `VITE_*` environment
+secrets; the server receives the finished files and does not need Node.js.
+One-time server setup gives the deployment account ownership of the frontend
+release directory and sudo access only for backend stop/start; see
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 - Production backend configuration is expected in `/etc/tippspiel/backend.env`.
 - [`backend/tippspiel_backend.service`](/Users/felixwolf/Documents/Developer/Python/tippspiel/backend/tippspiel_backend.service) contains the systemd unit for the backend.

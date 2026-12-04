@@ -10,6 +10,10 @@ for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS DEPLOY_REPO_PATH G
     exit 1
   fi
 done
+if [[ ! -f "${DEPLOY_FRONTEND_ARCHIVE:-}" || ! -r "${DEPLOY_FRONTEND_ARCHIVE:-}" ]]; then
+  echo 'Missing frontend bundle. Build the production frontend before deploying.' >&2
+  exit 1
+fi
 SSH_PORT="${SSH_PORT:-22}"
 # Keep SSH configuration and remote shell arguments free of injected directives.
 if [[ ! "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.:-]*$ ||
@@ -45,8 +49,11 @@ EOF
 # Even SSH error messages can disclose the address. Do not print or upload this log.
 # Application/deployment diagnostics remain on the server.
 if ssh -F "$private_dir/config" production \
+  "umask 077; cd '$DEPLOY_REPO_PATH' && mkdir -p .git/frontend-builds && cat > '.git/frontend-builds/$GITHUB_SHA.tar.gz'" \
+  < "$DEPLOY_FRONTEND_ARCHIVE" > "$private_dir/output" 2>&1 &&
+  ssh -F "$private_dir/config" production \
   "bash -s -- '$DEPLOY_REPO_PATH' '$GITHUB_SHA'" \
-  > "$private_dir/output" 2>&1 <<'REMOTE'
+  >> "$private_dir/output" 2>&1 <<'REMOTE'
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 exec 3>&1
@@ -71,7 +78,7 @@ git rev-parse HEAD > .git/previous-production-commit
 git checkout --detach "$2"
 printf '%s\n' TIPPSPIEL_DEPLOY_STAGE=deployment >&3
 exec 3>&-
-exec bash scripts/deploy_production.sh
+exec bash scripts/deploy_production.sh ".git/frontend-builds/$2.tar.gz"
 REMOTE
 then
   echo 'Production deployment completed.'

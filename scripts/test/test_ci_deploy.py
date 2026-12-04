@@ -19,10 +19,14 @@ class DeploymentBoundaryTests(unittest.TestCase):
                 '#!/bin/bash\n'
                 'printf "%s\\n" ' + shlex.quote(ssh_output or
                     'connection failed for private-host.example with private-key') + ' >&2\n'
-                'cat > "$RUNNER_TEMP/remote-script"\n'
+                'if [[ "$*" == *"bash -s"* ]]; then\n'
+                '  cat > "$RUNNER_TEMP/remote-script"\n'
+                'else cat > "$RUNNER_TEMP/uploaded-bundle"; fi\n'
                 f'exit {ssh_exit}\n'
             )
             ssh.chmod(0o700)
+            archive = root / "frontend.tar.gz"
+            archive.write_bytes(b"mock frontend archive")
             env = {
                 **os.environ,
                 "PATH": f"{root}:{os.environ['PATH']}",
@@ -33,6 +37,7 @@ class DeploymentBoundaryTests(unittest.TestCase):
                 "SSH_KNOWN_HOSTS": "private-host.example ssh-ed25519 fake-host-key",
                 "DEPLOY_REPO_PATH": "/srv/tippspiel",
                 "GITHUB_SHA": "a" * 40,
+                "DEPLOY_FRONTEND_ARCHIVE": str(archive),
                 **overrides,
             }
             result = subprocess.run(
@@ -41,7 +46,12 @@ class DeploymentBoundaryTests(unittest.TestCase):
             self.assertNotIn("private-host.example", result.stdout + result.stderr)
             self.assertNotIn("private-key", result.stdout + result.stderr)
             self.assertEqual(list(root.glob("tippspiel-deploy.*")), [])
-            return result, (root / "remote-script").exists()
+            if result.returncode == 0:
+                self.assertEqual((root / "uploaded-bundle").read_bytes(), archive.read_bytes())
+                self.assertIn('".git/frontend-builds/$2.tar.gz"',
+                              (root / "remote-script").read_text())
+            called = (root / "uploaded-bundle").exists() or (root / "remote-script").exists()
+            return result, called
 
     def test_ssh_failure_does_not_disclose_connection_details(self):
         result, called = self.run_deploy(ssh_exit=255)
@@ -72,6 +82,12 @@ class DeploymentBoundaryTests(unittest.TestCase):
         self.assertFalse(called)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SSH_PRIVATE_KEY", result.stderr)
+
+    def test_missing_bundle_fails_before_ssh(self):
+        result, called = self.run_deploy(DEPLOY_FRONTEND_ARCHIVE="")
+        self.assertFalse(called)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing frontend bundle", result.stderr)
 
     def test_authentication_failure_has_a_safe_diagnostic(self):
         result, _ = self.run_deploy(

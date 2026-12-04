@@ -176,13 +176,19 @@ Goal: public signups, predictable operations, and acceptable legal/security post
     commits through SSH with production environment secrets and host-key pinning.
   - Server deployment includes environment checks, a SQLite snapshot before
     migration, and a local backend health check before publishing the frontend.
+  - Production frontend builds run on GitHub with environment settings and are
+    copied to the server as finished assets; no server-side Node.js build is needed.
+  - Frontend releases publish through a `current` symlink in an account-owned
+    directory. Routine deployment needs sudo only for backend stop/start;
+    systemd and cron configuration are administrator-managed.
   - Setup and supervised recovery are documented in `DEPLOYMENT.md`; environment
     secrets, server permissions, and the first real deployment still need validation.
 - Why this matters:
   - Public deployment needs predictable releases and tested recovery.
 - Needed steps:
   - Configure and validate the workflow against production, including SSH access
-    and server-local production build settings.
+    runner-side production frontend settings, the frontend `current` document
+    root, and the two service-control sudo rules.
   - Validate recovery with a restore drill; backend rollout is still in-place
     and does not provide automatic schema-safe rollback.
   - Define retention for deployment logs, local database snapshots, and old assets.
