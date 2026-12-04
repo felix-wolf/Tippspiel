@@ -234,11 +234,11 @@ export function BetPlacer({
             {!startListCollapsed && (
               <div className="mt-2 max-h-40 overflow-y-auto rounded bg-white/60 p-2 text-xs text-slate-600">
                 <p className="mb-2 font-medium text-slate-700">Alle startenden {startListEntityLabel}</p>
-                <div className="columns-2 gap-1">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-1">
                   {displayStartListEntries.map((item, index) => (
                     <div
                       key={item.id}
-                      className="mb-1 block break-inside-avoid rounded bg-sky-100 px-1.5 py-1 text-slate-700"
+                      className="rounded bg-sky-100 px-1.5 py-1 text-slate-700"
                     >
                       <span className="block font-medium">
                         {index + 1}. {item.name}
