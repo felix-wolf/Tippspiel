@@ -1,1 +1,1 @@
-*/5 * * * * felix /etc/tippspiel/notification_request.sh >> /var/log/tippspiel-results.log 2>&1
+*/5 * * * * felix /etc/tippspiel/notification_request.sh >> /home/felix/tippspiel.log 2>&1
