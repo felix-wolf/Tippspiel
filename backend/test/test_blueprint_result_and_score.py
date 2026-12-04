@@ -376,6 +376,57 @@ def test_results_check_prefers_official_source_ids(admin_client, app, base_data,
     ]
 
 
+def test_results_check_does_not_repeat_import_or_push_on_next_cron_run(admin_client, app, base_data, monkeypatch):
+    imports = []
+    notifications = []
+
+    def fake_process_official_results(self, discipline, event):
+        imports.append(event.id)
+        return [Result(event.id, 1, base_data["athlete"].id)], None
+
+    from src.models.notification_helper import NotificationHelper
+    from src.services.disciplines.biathlon import BiathlonResultProcessor
+    monkeypatch.setattr(BiathlonResultProcessor, "process_official_results", fake_process_official_results)
+    monkeypatch.setattr(
+        NotificationHelper, "send_push_notification",
+        staticmethod(lambda token, title, body: notifications.append((token, title, body))),
+    )
+
+    with app.app_context():
+        success, game_id = Game.create(
+            user_id=base_data["user"].id,
+            name="Once Only Results",
+            pw_hash=None,
+            discipline_name=base_data["discipline"].id,
+        )
+        assert success
+        event = Event(
+            name="Official Race",
+            game_id=game_id,
+            event_type=base_data["event_type"],
+            dt=berlin_local_now_naive() - timedelta(hours=2),
+            allow_partial_points=True,
+            source_provider="ibu",
+            source_race_id="race-once",
+        )
+        assert event.save_to_db()[0]
+        NotificationHelper.save_to_db("test-token", base_data["user"].id, "test-browser")
+        assert NotificationHelper.save_setting(base_data["user"].id, "test-browser", "results", True)
+
+    first = admin_client.get("/api/results/check")
+    assert first.status_code == 200
+    assert first.get_json()["processed_count"] == 1
+    assert len(notifications) == 1
+    assert len(Result.get_by_event_id(event.id)) == 1
+
+    second = admin_client.get("/api/results/check")
+    assert second.status_code == 200
+    assert second.get_json()["processed_count"] == 0
+    assert second.get_json()["processed_events"] == []
+    assert imports == [event.id]
+    assert len(notifications) == 1
+
+
 def test_results_check_processes_all_due_events(admin_client, app, base_data, monkeypatch):
     def fake_process_official_results(self, discipline, event):
         return [Result(event.id, 1, base_data["athlete"].id)], None

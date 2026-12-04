@@ -334,9 +334,10 @@ def check_recent_results(now=None):
                 timedelta(minutes=4 * 60)
                 > (current_time - ensure_berlin_time(event.dt))
                 > timedelta(minutes=60)
-                and not event.results
                 and event.source_provider == "ibu"
                 and event.source_race_id
+                # Lightweight event objects do not load results; check persisted rows.
+                and not Result.get_by_event_id(event.id)
             ):
                 continue
             due_events_by_shared_id.setdefault(event.shared_event_id, []).append(event)
