@@ -3,7 +3,6 @@ import { useCallback, useState } from "react";
 import { Event } from "../../models/Event";
 import { BetPlacer } from "./BetPlacer";
 import { Prediction } from "../../models/Bet";
-import styles from "./ManualResultUploader.module.scss";
 
 type ResultUploaderProps = {
   resultsUploaded: boolean;
@@ -39,7 +38,7 @@ export function ManualResultUploader({
   );
 
   return (
-    <div className={styles.container}>
+    <div className="mb-5">
       {!isUploading && (
         <Button
           onClick={() => setIsUploading(true)}
