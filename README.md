@@ -183,6 +183,11 @@ Frontend tests live in [`frontend/test`](/Users/felixwolf/Documents/Developer/Py
 
 ## Deployment Notes
 
+GitHub Actions tests pull requests and deploys successful pushes to `main` over
+SSH. Connection details live in the `production` environment's secrets; backend
+credentials stay on the server. See [DEPLOYMENT.md](DEPLOYMENT.md) for the required
+one-time setup, privacy controls, and recovery procedure.
+
 - Production backend configuration is expected in `/etc/tippspiel/backend.env`.
 - [`backend/tippspiel_backend.service`](/Users/felixwolf/Documents/Developer/Python/tippspiel/backend/tippspiel_backend.service) contains the systemd unit for the backend.
 - [`backend/run_tippspiel_backend`](/Users/felixwolf/Documents/Developer/Python/tippspiel/backend/run_tippspiel_backend) contains cron entries related to periodic backend tasks.
