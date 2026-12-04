@@ -81,6 +81,25 @@ def test_prepare_imports_newcomer_and_first_bet_uses_persisted_id(
     assert rejected.status_code == 400
 
 
+def test_preparation_persists_normalized_ibu_surname_before_generating_id(
+    client, app, betting_event, monkeypatch,
+):
+    monkeypatch.setattr(
+        "src.ibu_api.IbuApiClient._fetch_path_payload",
+        lambda self, path, params: {"IsStartList": True, "IsResult": False, "Results": [{
+            "GivenName": "New", "FamilyName": "PARTICIPANT", "IBUId": "IBU-CASING", "Nat": "GER",
+        }]},
+    )
+    response = client.post("/api/event/prepare_betting", json={"event_id": betting_event.id})
+    assert response.status_code == 200
+    with app.app_context():
+        saved = Athlete.get_by_ibu_id("IBU-CASING")
+        assert saved.last_name == "Participant"
+        expected_id = Athlete(None, "New", "Participant", "GER", "m", "biathlon").id
+        assert saved.id == expected_id
+        assert response.get_json()["choices"] == [{"id": expected_id, "name": "GER  New Participant"}]
+
+
 @pytest.mark.parametrize("gender,type_name", [("m", "men"), ("f", "women")])
 def test_startlist_imports_gender_country_and_reuses_identity_for_results(
     client, app, betting_event, monkeypatch, gender, type_name,

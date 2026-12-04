@@ -10,6 +10,7 @@ Recently completed baseline:
 - Official biathlon event import and result loading now run on the IBU source only.
 - The old `realbiathlon` / Selenium scraping path has been removed from the active product flow.
 - Opening a betting form now synchronizes official startlist athletes and relay countries before returning selectable choices. New individual-race athletes are immediately available, and bet submission uses the same participant resolution. Unavailable startlists retain the catalogue fallback with a visible message; relay-member athlete imports remain outside this workflow.
+- IBU imports now normalize all-uppercase athlete surnames while preserving mixed-case names. A standalone database cleanup script previews existing corrections and preserves IDs when explicitly executed; that operational cleanup remains to be run. The checked-in seed CSV is unchanged.
 
 ## Launch Stages
 
