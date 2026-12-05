@@ -13,7 +13,7 @@ from src.blueprints.route_helpers import (
     require_game_owner,
     require_game_owner_or_admin,
 )
-from src.services.betting import prepare_betting, synchronize_start_list
+from src.services.disciplines import get_discipline_services
 
 from flask_login import *
 
@@ -220,9 +220,10 @@ def save_bets():
             return error
 
         # Validate against start list if available
-        start_list = synchronize_start_list(event)
-        if start_list.status == "available":
-            start_list_set = set(start_list.participant_ids)
+        services = get_discipline_services(event.event_type.discipline_id)
+        start_list, _, _ = services.result_processor.get_start_list(event.event_type.discipline_id, event)
+        if start_list:
+            start_list_set = set(start_list)
             for pred in predictions:
                 obj_id = pred.get("object_id")
                 if obj_id not in start_list_set:
@@ -244,24 +245,13 @@ def get_start_list():
     event_id = request.args.get("event_id")
     if not event_id:
         return error_response("Die Event-ID fehlt.", 400)
-    event, error = get_event_or_error(event_id, get_full_object=False, process_unscored=False)
+    event, error = get_event_or_error(event_id)
     if error:
         return error
 
-    start_list = synchronize_start_list(event)
-    if start_list.status != "available":
-        return {"start_list": [], "entries": [], "message": start_list.message}
+    services = get_discipline_services(event.event_type.discipline_id)
+    start_list, entries, error_msg = services.result_processor.get_start_list(event.event_type.discipline_id, event)
+    if error_msg:
+        return {"start_list": [], "entries": [], "message": error_msg}
 
-    return {"start_list": start_list.participant_ids, "entries": start_list.entries}
-
-
-@event_blueprint.route("/api/event/prepare_betting", methods=["POST"])
-@login_required
-def prepare_event_betting():
-    payload, error = parse_json_body(request.get_json(silent=True), required_fields=["event_id"])
-    if error:
-        return error
-    event, error = get_event_or_error(payload["event_id"], get_full_object=False, process_unscored=False)
-    if error:
-        return error
-    return prepare_betting(event)
+    return {"start_list": start_list, "entries": entries or []}

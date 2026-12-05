@@ -9,8 +9,6 @@ from zoneinfo import ZoneInfo
 import requests
 from flask import current_app, has_app_context
 
-from src.athlete_names import normalize_surname
-
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 
@@ -251,12 +249,10 @@ class IbuApiClient:
 
     def _build_result_row(self, record):
         status = self._extract_result_status(record)
-        is_team = bool(record.get("IsTeam")) if isinstance(record, dict) else False
-        last_name = self._get_text(record, "FamilyName", "LastName", "Lastname")
         return IbuResultRow(
             rank=self._to_int(self._get_text(record, "Rank", "ResultOrder", "Place")),
             first_name=self._get_text(record, "GivenName", "FirstName", "Firstname"),
-            last_name=last_name if is_team else normalize_surname(last_name),
+            last_name=self._get_text(record, "FamilyName", "LastName", "Lastname"),
             athlete_id=self._get_text(record, "IBUId", "AthleteId", "AthleteID", "BibAthleteId"),
             nation_code=self._get_text(record, "Nat", "NAT", "NationCode", "CountryCode"),
             country_name=self._get_text(record, "Country", "Nation", "CountryName"),
@@ -274,7 +270,7 @@ class IbuApiClient:
             ),
             status=status,
             leg=self._to_int(self._get_text(record, "Leg")),
-            is_team=is_team,
+            is_team=bool(record.get("IsTeam")) if isinstance(record, dict) else False,
             display_name=self._get_text(record, "Name", "ShortName"),
         )
 
@@ -282,7 +278,7 @@ class IbuApiClient:
         return IbuAthleteRow(
             athlete_id=self._get_text(record, "IBUId", "AthleteId", "AthleteID"),
             first_name=self._get_text(record, "GivenName", "FirstName", "Firstname"),
-            last_name=normalize_surname(self._get_text(record, "FamilyName", "LastName", "Lastname")),
+            last_name=self._get_text(record, "FamilyName", "LastName", "Lastname"),
             nation_code=self._get_text(record, "Nat", "NAT", "NationCode", "CountryCode"),
             gender=self._get_text(record, "GenderId", "Gender", "GenderCode", "Sex"),
         )
