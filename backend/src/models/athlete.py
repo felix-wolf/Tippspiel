@@ -81,30 +81,30 @@ class Athlete:
             return None
 
     @staticmethod
-    def get_all(conn=None):
+    def get_all():
         sql = f"SELECT * FROM VIEW_{db_manager.TABLE_ATHLETES}"
-        res = db_manager.query(sql, conn=conn)
+        res = db_manager.query(sql)
         return [Athlete.from_dict(a) for a in res]
 
     @staticmethod
-    def get_by_id(athlete_id, conn=None):
+    def get_by_id(athlete_id):
         sql = f"SELECT * FROM {db_manager.TABLE_ATHLETES} a WHERE a.id = ?"
-        res = db_manager.query_one(sql, [athlete_id], conn=conn)
+        res = db_manager.query_one(sql, [athlete_id])
         if not res:
             return None
         return Athlete.from_dict(res)
 
     @staticmethod
-    def get_by_ibu_id(ibu_id, conn=None):
+    def get_by_ibu_id(ibu_id):
         if not ibu_id:
             return None
         sql = f"SELECT * FROM {db_manager.TABLE_ATHLETES} a WHERE a.ibu_id = ?"
-        res = db_manager.query_one(sql, [ibu_id], conn=conn)
+        res = db_manager.query_one(sql, [ibu_id])
         if not res:
             return None
         return Athlete.from_dict(res)
 
-    def save_to_db(self, conn=None):
+    def save_to_db(self):
         sql = f"""
             INSERT OR IGNORE INTO {db_manager.TABLE_ATHLETES} 
             (id, ibu_id, first_name, last_name, country_code, gender, discipline)
@@ -112,15 +112,14 @@ class Athlete:
             """
         success = db_manager.execute(sql, [
             self.id, self.ibu_id, self.first_name, self.last_name, self.country_code, self.gender, self.discipline
-        ], conn=conn)
+        ])
         return success, self.id
 
-    def set_ibu_id(self, ibu_id, conn=None):
+    def set_ibu_id(self, ibu_id):
         self.ibu_id = ibu_id
         return db_manager.execute(
             f"UPDATE {db_manager.TABLE_ATHLETES} SET ibu_id = ? WHERE id = ?",
             [ibu_id, self.id],
-            conn=conn,
         )
 
     @staticmethod

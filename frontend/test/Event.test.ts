@@ -9,18 +9,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Event.prepareBetting", () => {
-  it("requests synchronized choices and preserves the explicit startlist state", async () => {
-    const response = {
-      choices: [{ id: "canonical-newcomer", name: "New Participant" }],
-      start_list: { status: "available", participant_ids: ["canonical-newcomer"], entries: [], message: null },
-    };
-    const post = vi.spyOn(NetworkHelper, "post").mockImplementation(async (_url, builder) => builder(response));
-    await expect(Event.prepareBetting("event-1")).resolves.toEqual(response);
-    expect(post).toHaveBeenCalledWith("/api/event/prepare_betting", expect.any(Function), { event_id: "event-1" });
-  });
-});
-
 describe("Event.toPayload", () => {
   it("serializes the event as a plain payload object", () => {
     const eventType = new EventType(

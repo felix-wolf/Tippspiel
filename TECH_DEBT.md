@@ -1,6 +1,6 @@
 # Technical Debt Register
 
-Last updated: 2026-12-04
+Last updated: 2026-11-10
 
 This document records the main technical debt and areas that need work across the current code base. It is intentionally opinionated and prioritized so it can guide follow-up work.
 
@@ -127,10 +127,10 @@ This document records the main technical debt and areas that need work across th
 
 ## Suggested Work Order
 
-The frontend repository-wide lint command currently reports 127 errors and 33 warnings
-(checked 2026-12-04), including existing explicit `any` types, unused directives, and
-hook dependency findings. New IBU grouping/picker and betting preparation code passes
-lint, and comparison against the original modified files found no new findings. Restore a clean lint baseline
+The frontend repository-wide lint command currently reports 129 errors and 36 warnings
+(checked 2026-10-27), including existing explicit `any` types, unused directives, and
+hook dependency findings. New IBU grouping/picker code passes lint, and comparison
+against the original modified files found no new findings. Restore a clean lint baseline
 as a separate cleanup so the full command can become a reliable change gate.
 
 ### Phase 1
@@ -145,10 +145,6 @@ as a separate cleanup so the full command can become a reliable change gate.
 - Add thin workflow tests for import, result processing, and migration-sensitive paths.
 
 ## Notes
-
-- IBU athlete and race parsers now share surname normalization: all-uppercase surnames become title case, while existing mixed-case spelling is preserved. This also covers future seed generation. `backend/normalize_athlete_surnames.py` previews existing database corrections and applies them transactionally with `--execute`, preserving IDs and references. The cleanup has not been run against an application database; automatic conversion cannot recover special casing such as McDonald from MCDONALD.
-
-- Betting preparation now synchronizes official startlist participants before returning selectable choices, replacing independent frontend catalogue/startlist requests. Startlists and results share athlete conversion and identity resolution; bet submission refreshes the same startlist service. Athlete batches resolve in a serialized transaction, and workflow tests cover concurrent requests, rollback, first-race betting, stale frontend responses, and saved non-starters as of 2026-12-04. Relay countries are imported; relay members remain display information until they appear on an individual startlist.
 
 - Import and admin shared-event lists now share typed season/competition grouping and labels. The admin viewer starts collapsed and defers detail requests until explicit selection; it preserves expansion across filters/refreshes and clears selections removed by a refresh.
 

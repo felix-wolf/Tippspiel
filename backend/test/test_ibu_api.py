@@ -49,59 +49,6 @@ class _FakeSession:
         return _FakeResponse(self.responses[key])
 
 
-@pytest.mark.parametrize("format", ["json", "xml"])
-@pytest.mark.parametrize("source", ["athletes", "start_list", "results"])
-@pytest.mark.parametrize("surname,expected", [
-    ("KIREYEV", "Kireyev"),
-    ("FILLON MAILLET", "Fillon Maillet"),
-    ("O'CONNOR-SMITH", "O'Connor-Smith"),
-    ("McDonald", "McDonald"),
-])
-def test_ibu_import_normalizes_uppercase_surnames(format, source, surname, expected):
-    record = {"IBUId": "IBU-CASING", "GivenName": "Test", "FamilyName": surname, "Nat": "GER"}
-    path = "athletes" if source == "athletes" else "Results"
-    params = (("SeasonId", "2526"),) if source == "athletes" else (("RaceId", "casing-race"),)
-    if source == "start_list":
-        record.update({"ResultOrder": 10001, "StartTime": "2026-03-12T14:15:30Z"})
-    elif source == "results":
-        record.update({"Rank": 1, "TotalTime": "30:00"})
-    if format == "json":
-        payload = json.dumps({"Athletes" if source == "athletes" else "Results": [record]})
-    else:
-        root = ElementTree.Element("Records")
-        row = ElementTree.SubElement(root, "Record")
-        for key, value in record.items():
-            ElementTree.SubElement(row, key).text = str(value)
-        payload = ElementTree.tostring(root, encoding="unicode")
-    client = IbuApiClient(session=_FakeSession({(path, params): payload}))
-    if source == "athletes":
-        imported = client.get_athletes("2526")[0]
-    else:
-        response = client.get_results("casing-race")
-        assert response.kind == source
-        imported = response.rows[0]
-    assert imported.last_name == expected
-    assert imported.first_name == "Test"
-    assert imported.athlete_id == "IBU-CASING"
-
-
-@pytest.mark.parametrize("field", ["FamilyName", "LastName", "Lastname"])
-def test_surname_normalization_supports_all_ibu_name_fields(field):
-    client = IbuApiClient()
-    record = {field: "MÜLLER"}
-    assert client._build_result_row(record).last_name == "Müller"
-    assert client._build_athlete_row(record).last_name == "Müller"
-
-
-def test_surname_normalization_preserves_missing_names_and_team_labels():
-    client = IbuApiClient()
-    assert client._build_result_row({}).last_name is None
-    assert client._build_athlete_row({}).last_name is None
-    team = client._build_result_row({"IsTeam": True, "FamilyName": "FRANCE"})
-    assert team.is_team is True
-    assert team.last_name == "FRANCE"
-
-
 @pytest.mark.parametrize("level,classification", [
     (1, "BTSWRLCP"), (1, "BTSWRLOG"), (2, "BTSIBUCP"), (2, "BTSCEUCH"),
 ])
