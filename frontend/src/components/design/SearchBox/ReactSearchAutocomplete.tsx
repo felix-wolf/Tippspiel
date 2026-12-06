@@ -4,7 +4,6 @@ import {
   FocusEvent,
   FocusEventHandler,
   KeyboardEvent,
-  useCallback,
   useEffect,
   useState,
 } from "react";
@@ -133,13 +132,10 @@ export default function ReactSearchAutocomplete<T>({
     setIsTyping(false);
   };
 
-  const handleOnSearch = useCallback(
-    (keyword: string) => {
-      onClear();
-      setTimeout(() => callOnSearch(keyword), 200);
-    },
-    [items],
-  );
+  const handleOnSearch = (keyword: string) => {
+    onClear();
+    setTimeout(() => callOnSearch(keyword), 200);
+  };
 
   const handleOnClick = (result: Item<T>) => {
     onSelect(result);

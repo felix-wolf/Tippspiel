@@ -91,13 +91,19 @@ export function BetPlacer({
   }, [selectionKey]);
 
   function onSelectItem(item: BetInputItem, place: number) {
-    const predictions = placedPredictions.map((pick, index) => {
-      if (index === place - 1) return item;
-      return item.id && pick.id === item.id
-        ? { id: undefined, name: "" }
-        : pick;
+    setDraft((currentDraft) => {
+      const currentPredictions =
+        currentDraft?.key === selectionKey
+          ? currentDraft.predictions
+          : initialPredictions;
+      const predictions = currentPredictions.map((pick, index) => {
+        if (index === place - 1) return item;
+        return item.id && pick.id === item.id
+          ? { id: undefined, name: "" }
+          : pick;
+      });
+      return { key: selectionKey, predictions };
     });
-    setDraft({ key: selectionKey, predictions });
   }
 
   function onSave() {
